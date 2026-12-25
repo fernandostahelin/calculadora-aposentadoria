@@ -1,33 +1,77 @@
 import { useId, useMemo, useState } from "react";
 import { BalanceChart } from "./Chart.tsx";
+import { HelpTip } from "./HelpTip.tsx";
 import {
   computePlan,
-  DEFAULT_FEE,
-  DEFAULT_RATE,
   parseNum,
   VEH_OPTIONS,
+  type AssetId,
+  type EtfScenario,
   type RetMode,
-  type Veh,
 } from "./calc.ts";
 import { compact, formatPct, money } from "./format.ts";
+import { GLOSSARY, HELP } from "./glossary.ts";
+import {
+  ASSET_BY_ID,
+  ASSETS,
+  ETF_RETURNS,
+  ETF_SOURCE,
+  PRESETS,
+  activeAllocations,
+  allocationTotal,
+  applyEtfScenario,
+  defaultAllocation,
+  etfTicker,
+  isEtf,
+  isVgbl,
+  normalizeAllocations,
+  presetAllocations,
+  type Allocation,
+  type PresetId,
+} from "./portfolio.ts";
 
 type TableMode = "5" | "1";
 
 const IR_ROWS: string[][] = [
   [
-    "Tesouro Direto / CDB",
-    "IR só sobre o ganho: 22,5% até 180 dias, 20% até 360, 17,5% até 720, 15% acima de 720 dias. Padrão 15%. Custódia B3 de 0,20% ao ano no Tesouro (Tesouro Selic isento até R$ 10 mil).",
+    "Tesouro Direto / CDB / debêntures comuns",
+    "IR só sobre o ganho: 22,5% até 180 dias, 20% até 360, 17,5% até 720, 15% acima de 720 dias. Padrão 15%. Custódia B3 de 0,20% ao ano no Tesouro.",
     "Lei 11.033/2004; B3",
   ],
   [
-    "LCI / LCA",
-    "Isentas de IR para pessoa física. Normalmente pagam taxa menor: ajuste o rendimento.",
-    "Lei 11.033/2004, art. 3º",
+    "LCI / LCA / CRI / CRA / LIG novos",
+    "5% de IR sobre o rendimento dos papéis emitidos a partir de 1º/01/2027. Fora da base do IRPFM.",
+    "Lei 15.588/2026",
+  ],
+  [
+    "Isentos (0%)",
+    "Poupança, debêntures incentivadas e LCI/LCA/CRI/CRA emitidos e pagos até 31/12/2026.",
+    "Lei 12.431/2011; Lei 15.588/2026, regra de transição",
+  ],
+  [
+    "Fundos com come-cotas",
+    "Tabela regressiva e antecipação de 15% (prazo longo) ou 20% (prazo curto) em maio e novembro, inclusive em fundo fechado ou exclusivo.",
+    "Lei 14.754/2023",
+  ],
+  [
+    "ETFs no exterior (VOO, VEA, VWO)",
+    "15% sobre ganho e dividendo em reais, na declaração anual, sem isenção de R$ 35 mil. ETF americano: 30% retidos nos EUA sobre dividendos; o Brasil abate até 15% e os 15 pontos extras se perdem.",
+    "Lei 14.754/2023; Cosit 130/2026",
+  ],
+  [
+    "Ações no Brasil",
+    "15% sobre o ganho. Vendas até R$ 20 mil no mês são isentas. Dividendo acima de R$ 50 mil no mês, da mesma empresa, sofre 10% na fonte e entra no IRPFM.",
+    "Lei 11.033/2004; Lei 15.270/2025, art. 6º-A",
+  ],
+  [
+    "FIIs / Fiagro listados",
+    "Rendimentos isentos se o fundo tiver pelo menos 100 cotistas. 20% sobre o ganho na venda da cota. Rendimentos fora do IRPFM.",
+    "Lei 11.033/2004; Lei 15.270/2025",
   ],
   [
     "PGBL / VGBL regressivo",
-    "35% até 2 anos, caindo 5 pontos a cada 2 anos, até 10% acima de 10 anos. Padrão 10%. VGBL: só sobre o ganho; PGBL: sobre todo o resgate.",
-    "Lei 11.053/2004",
+    "35% até 2 anos, caindo até 10% acima de 10 anos. VGBL: só sobre o ganho; PGBL: sobre todo o resgate. A escolha da tabela pode ser feita no resgate.",
+    "Lei 11.053/2004; Lei 14.803/2024",
   ],
   [
     "Tabela progressiva mensal",
@@ -36,24 +80,40 @@ const IR_ROWS: string[][] = [
   ],
   [
     "Redução 2026",
-    "Imposto zerado até R$ 5.000/mês; de R$ 5.000,01 a R$ 7.350, redução de R$ 978,62 − 0,133145 × renda; acima disso, sem redução.",
+    "Imposto zerado até R$ 5.000/mês (redução de até R$ 312,89); de R$ 5.000,01 a R$ 7.350, redução de R$ 978,62 − 0,133145 × renda. No ano: zero até R$ 60 mil, redução até R$ 88.200.",
     "Lei 15.270/2025",
+  ],
+  [
+    "IRPFM (altas rendas)",
+    "Se a soma das rendas passar de R$ 600 mil no ano, alíquota mínima = (renda ÷ 60.000) − 10, até 10% a partir de R$ 1,2 milhão. O IR já pago é abatido.",
+    "Lei 15.270/2025, art. 16-A",
   ],
   [
     "Maiores de 65 anos",
     "Parcela isenta adicional de R$ 1.903,98/mês sobre aposentadoria e pensão, inclusive de previdência complementar, somada entre as fontes.",
     "Lei 7.713/1988, art. 6º, XV; Receita Federal",
   ],
+  [
+    "ITCMD (herança)",
+    "Teto de 8%, com tabela de cada estado. VGBL e PGBL são isentos. Bens no exterior dependem de lei estadual após a LC 227/2026.",
+    "EC 132/2023; LC 227/2026; STF Tema 1.214",
+  ],
 ];
 
 const ASSUMPTIONS = [
-  "Renda fixa: o IR é cobrado só no resgate (como se os títulos fossem longos). Na prática, vencimentos e cupons antecipam o imposto, então o custo real pode ser um pouco maior.",
-  "Alíquota regressiva fixa (15% ou 10%): aportes feitos poucos anos antes da retirada pagariam mais no PGBL/VGBL regressivo. Ajuste a alíquota se quiser ser mais conservador.",
-  "IR progressivo calculado mês a mês, como retenção na fonte. Não modela 13º, ajuste anual, deduções do PGBL na fase de aportes (até 12% da renda) nem dependentes.",
-  "Parcela isenta 65+ em previdência privada: a Receita cita benefícios de entidade de previdência complementar, mas há leituras de que resgates avulsos de PGBL/VGBL não entram. Por isso é opcional.",
+  "Renda fixa tributada: o IR é cobrado só no resgate (como se os títulos fossem longos). Vencimentos e cupons podem antecipar o imposto.",
+  "Come-cotas dos fundos é aplicado em maio e novembro da simulação, com alíquota de prazo longo (15%), porque o horizonte da aposentadoria passa de 2 anos.",
+  "ETFs no exterior: o rendimento informado já é real, acima da inflação em dólar. No longo prazo isso aproxima o ganho real em reais, antes do IR de 15% e da retenção americana nos dividendos. A calculadora não desconta o IPCA outra vez.",
+  "A retenção de 30% nos EUA usa um dividendo anual estimado (VOO 1,25%, VEA 3,0%, VWO 3,2%). Os 15 pontos que o Brasil não consegue abater saem todo mês; o ganho de capital paga 15% no resgate.",
+  "Ações: o rendimento padrão é real (8% ao ano acima da inflação) e pode ser alterado. A isenção de R$ 20 mil vale para o total vendido no mês. O dividendo de 10% só entra se uma única empresa pagar mais de R$ 50 mil no mês; a simulação usa um rendimento de dividendo estimado de 4% ao ano.",
+  "FIIs: rendimentos tratados como isentos e fora do IRPFM; o ganho na venda da cota paga 20%.",
+  "IR progressivo calculado mês a mês, como retenção na fonte. Não modela 13º, ajuste anual completo, dedução do PGBL na fase de aportes (até 12% da renda) nem dependentes.",
+  "Parcela isenta 65+ em previdência privada é opcional, porque há leituras de que resgates avulsos não entram.",
   "Correção das faixas do IR pela inflação é uma hipótese: a lei não garante reajuste. Desligue para ver o cenário com faixas congeladas.",
   "A outra renda (INSS) é tratada como bruta e tributada pela tabela progressiva com a parcela isenta 65+.",
-  "Se o saldo atual já basta, o capital necessário supõe a mesma proporção de ganho embutido do saldo projetado.",
+  "Na carteira dividida, cada aporte e cada retirada seguem a fatia atual de cada investimento. Os percentuais precisam somar 100%.",
+  "Rendimentos passados dos ETFs não garantem rendimentos futuros.",
+  "ITCMD é só uma estimativa pelo teto de 8% sobre o que sobrar no plano atual, sem incluir VGBL/PGBL.",
 ];
 
 const SOURCES: { title: string; site: string; href: string }[] = [
@@ -63,24 +123,24 @@ const SOURCES: { title: string; site: string; href: string }[] = [
     href: "https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/tabelas/2026",
   },
   {
-    title: "Lei nº 15.270/2025 (isenção até R$ 5 mil)",
+    title: "Lei nº 15.270/2025 (isenção até R$ 5 mil e IRPFM)",
     site: "Planalto",
     href: "https://planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15270.htm",
   },
   {
-    title: "Exemplos de aplicação da Lei 15.270/2025",
-    site: "Receita Federal",
-    href: "https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/tabelas/exemplos-de-aplicacao-da-lei-15-270-2025",
-  },
-  {
-    title: "Parcela isenta do declarante com 65 anos ou mais",
-    site: "Receita Federal",
-    href: "https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/preenchimento/isencao65",
-  },
-  {
-    title: "Lei nº 7.713/1988, art. 6º, XV",
+    title: "Lei nº 14.754/2023 (exterior, ETFs e come-cotas)",
     site: "Planalto",
-    href: "https://www.planalto.gov.br/ccivil_03/leis/l7713.htm",
+    href: "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2023/lei/l14754.htm",
+  },
+  {
+    title: "Lei nº 15.588/2026 (5% em LCI/LCA/CRI/CRA/LIG a partir de 2027)",
+    site: "Planalto",
+    href: "https://www.gov.br/planalto/pt-br/acompanhe-o-planalto/noticias/2026/12/governo-sanciona-pl-que-avanca-no-equilibrio-fiscal-e-corrige-distorcoes-tributarias",
+  },
+  {
+    title: "Lei nº 14.803/2024 (escolha da tabela no resgate)",
+    site: "Planalto",
+    href: "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2024/lei/l14803.htm",
   },
   {
     title: "Lei nº 11.053/2004 – previdência regressiva",
@@ -93,11 +153,25 @@ const SOURCES: { title: string; site: string; href: string }[] = [
     href: "https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2004/lei/l11033compilado.htm",
   },
   {
+    title: "Parcela isenta do declarante com 65 anos ou mais",
+    site: "Receita Federal",
+    href: "https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/preenchimento/isencao65",
+  },
+  {
     title: "Tarifas do Tesouro Direto",
     site: "B3",
     href: "https://www.b3.com.br/pt_br/produtos-e-servicos/tarifas/tarifas-de-tesouro-direto/",
   },
 ];
+
+function formatInput(value: number, digits = 2): string {
+  return value.toFixed(digits).replace(".", ",");
+}
+
+function displayNum(value: number): string {
+  if (!Number.isFinite(value)) return "";
+  return String(value).replace(".", ",");
+}
 
 export default function App() {
   const uid = useId();
@@ -112,18 +186,52 @@ export default function App() {
   const [aporte, setAporte] = useState("2000");
   const [inss, setInss] = useState("3000");
   const [inssIdade, setInssIdade] = useState("65");
-  const [veh, setVeh] = useState<Veh>("rendafixa");
+  const [veh, setVeh] = useState<AssetId>("rendafixa");
   const [rate, setRate] = useState("15");
   const [fee, setFee] = useState("0,2");
   const [indexBrackets, setIndexBrackets] = useState(true);
   const [ex65prev, setEx65prev] = useState(true);
   const [simplified, setSimplified] = useState(true);
   const [tableMode, setTableMode] = useState<TableMode>("5");
+  const [partition, setPartition] = useState(false);
+  const [preset, setPreset] = useState<PresetId>("rendafixa");
+  const [etfScenario, setEtfScenario] = useState<EtfScenario>("realista");
+  const [allocations, setAllocations] = useState<Allocation[]>([defaultAllocation("rendafixa", 100)]);
 
-  const changeVeh = (value: Veh) => {
+  const applyPreset = (next: PresetId) => {
+    setPreset(next);
+    if (next === "custom") {
+      setPartition(true);
+      return;
+    }
+    const rows = presetAllocations(next, etfScenario);
+    setAllocations(rows);
+    setPartition(next !== "rendafixa");
+    if (rows.length === 1) {
+      setVeh(rows[0].id);
+      setRet(formatInput(rows[0].retPct, rows[0].retKind === "real" ? 1 : 2));
+      setRate(String(rows[0].ratePct));
+      setFee(formatInput(rows[0].feePct, 2));
+    }
+  };
+
+  const changeVeh = (value: AssetId) => {
+    const row = defaultAllocation(value, 100, etfScenario);
     setVeh(value);
-    setRate(String(DEFAULT_RATE[value]));
-    setFee(String(DEFAULT_FEE[value]).replace(".", ","));
+    setRet(formatInput(row.retPct, row.retKind === "real" ? 1 : 2));
+    setRate(String(row.ratePct).replace(".", ","));
+    setFee(formatInput(row.feePct, 2));
+    setAllocations([row]);
+    setPreset("custom");
+  };
+
+  const changeScenario = (scenario: EtfScenario) => {
+    setEtfScenario(scenario);
+    setAllocations((rows) => applyEtfScenario(rows, scenario));
+    if (isEtf(veh)) {
+      const ticker = etfTicker(veh);
+      if (ticker) setRet(formatInput(ETF_RETURNS[ticker][scenario].realAnnualPct, 1));
+    }
   };
 
   const changeRetMode = (mode: RetMode) => {
@@ -132,6 +240,24 @@ export default function App() {
     setRet((conv * 100).toFixed(mode === "mensal" ? 3 : 2).replace(".", ","));
     setRetMode(mode);
   };
+
+  const liveAllocations = useMemo(() => {
+    if (!partition) {
+      const row = defaultAllocation(veh, 100, etfScenario);
+      return [
+        {
+          ...row,
+          retPct: parseNum(ret),
+          ratePct: parseNum(rate),
+          feePct: parseNum(fee),
+        },
+      ];
+    }
+    return allocations;
+  }, [partition, veh, etfScenario, ret, rate, fee, allocations]);
+
+  const totalWeight = allocationTotal(liveAllocations);
+  const weightOk = Math.abs(totalWeight - 100) < 0.05;
 
   const plan = useMemo(
     () =>
@@ -153,6 +279,8 @@ export default function App() {
         indexBrackets,
         ex65prev,
         simplified,
+        allocations: activeAllocations(liveAllocations),
+        etfScenario,
       }),
     [
       idade,
@@ -172,11 +300,16 @@ export default function App() {
       indexBrackets,
       ex65prev,
       simplified,
+      liveAllocations,
+      etfScenario,
     ],
   );
 
-  const isProg = veh === "pgbl_prog" || veh === "vgbl_prog";
-  const showRate = veh === "rendafixa" || veh === "vgbl_reg" || veh === "pgbl_reg";
+  const isProg = liveAllocations.some((row) => row.id === "pgbl_prog" || row.id === "vgbl_prog");
+  const showRate = !partition && (veh === "rendafixa" || veh === "vgbl_reg" || veh === "pgbl_reg" || veh === "fundos");
+  const hasEtf = liveAllocations.some((row) => isEtf(row.id) && row.weight > 0);
+  const hasVgbl = liveAllocations.some((row) => isVgbl(row.id) && row.weight > 0);
+  const retKind = partition ? "misto" : ASSET_BY_ID[veh].defaultRetKind;
   const retV = parseNum(ret) / 100;
   const otherRet =
     retMode === "anual"
@@ -223,6 +356,14 @@ export default function App() {
           : "."
       }`;
 
+  const updateAlloc = (id: AssetId, patch: Partial<Allocation>) => {
+    setAllocations((rows) => {
+      const exists = rows.some((row) => row.id === id);
+      const next = exists ? rows.map((row) => (row.id === id ? { ...row, ...patch } : row)) : [...rows, { ...defaultAllocation(id, 0, etfScenario), ...patch, id }];
+      return next;
+    });
+  };
+
   return (
     <div className="page">
       <a className="skip" href="#resultado">
@@ -232,7 +373,7 @@ export default function App() {
         <h1>Calculadora de aposentadoria com IR (Brasil)</h1>
         <p className="summary">
           Quanto precisa estar guardado para viver de retiradas até a idade escolhida e zerar o patrimônio no fim, já
-          descontando o imposto de renda brasileiro.
+          descontando o imposto de renda brasileiro. Dá para usar um só investimento ou dividir a carteira.
         </p>
       </header>
 
@@ -248,9 +389,10 @@ export default function App() {
               <Field id={`${uid}-apos`} label="Idade de aposentadoria" value={idadeApos} onChange={setIdadeApos} />
               <Field
                 id={`${uid}-expect`}
-                label="Expectativa de vida (patrimônio zera aqui)"
+                label="Idade final: o patrimônio zera aqui (fim do usufruto)"
                 value={expectativa}
                 onChange={setExpectativa}
+                help={HELP.idadeFinal}
               />
             </fieldset>
             <fieldset className="card">
@@ -259,15 +401,17 @@ export default function App() {
               </legend>
               <Field
                 id={`${uid}-renda`}
-                label="Renda mensal desejada, líquida de IR (R$ de hoje)"
+                label="Renda mensal desejada, já descontado o IR (R$ de hoje)"
                 value={renda}
                 onChange={setRenda}
+                help={HELP.renda}
               />
               <Field
                 id={`${uid}-inss`}
                 label="Outra renda bruta mensal, ex.: INSS (R$ de hoje)"
                 value={inss}
                 onChange={setInss}
+                help={HELP.inss}
               />
               <Field
                 id={`${uid}-inss-idade`}
@@ -310,44 +454,136 @@ export default function App() {
                   onSelect={() => changeRetMode("mensal")}
                 />
               </fieldset>
+              {!partition ? (
+                <>
+                  <Field
+                    id={`${uid}-ret`}
+                    label={
+                      retKind === "real"
+                        ? retMode === "anual"
+                          ? "Rendimento real, acima da inflação (% ao ano)"
+                          : "Rendimento real, acima da inflação (% ao mês)"
+                        : retMode === "anual"
+                          ? "Rendimento nominal, ainda com inflação (% ao ano)"
+                          : "Rendimento nominal, ainda com inflação (% ao mês)"
+                    }
+                    value={ret}
+                    onChange={setRet}
+                    help={HELP.rendimento}
+                  />
+                  <p className="note">{otherRet}</p>
+                </>
+              ) : (
+                <p className="note">Na carteira dividida, o rendimento de cada investimento aparece abaixo.</p>
+              )}
               <Field
-                id={`${uid}-ret`}
-                label={retMode === "anual" ? "Rendimento nominal (% ao ano)" : "Rendimento nominal (% ao mês)"}
-                value={ret}
-                onChange={setRet}
+                id={`${uid}-ipca`}
+                label="Inflação esperada – IPCA (% ao ano)"
+                value={ipca}
+                onChange={setIpca}
+                help={HELP.ipca}
               />
-              <p className="note">{otherRet}</p>
-              <Field id={`${uid}-ipca`} label="Inflação esperada – IPCA (% ao ano)" value={ipca} onChange={setIpca} />
-              <p className="note">{`Rendimento real líquido de custos: ${formatPct(plan.realAnnual * 100)}% ao ano.`}</p>
+              <p className="note">{`Rendimento real médio da carteira, líquido de custos: ${formatPct(plan.realAnnual * 100)}% ao ano.`}</p>
             </fieldset>
 
             <fieldset className="card">
               <legend>
                 <h3>Investimento e tributação</h3>
               </legend>
-              <div className="field">
-                <label htmlFor={`${uid}-veh`}>Onde o dinheiro fica investido</label>
-                <select
-                  id={`${uid}-veh`}
-                  value={veh}
-                  onChange={(event) => changeVeh(event.target.value as Veh)}
-                >
-                  {VEH_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {showRate ? (
-                <Field id={`${uid}-rate`} label="Alíquota de IR aplicada (%)" value={rate} onChange={setRate} />
+              <fieldset className="choices">
+                <legend>Atalhos de carteira</legend>
+                {PRESETS.map((item) => (
+                  <ModeOption
+                    key={item.id}
+                    name={`${uid}-preset`}
+                    checked={preset === item.id}
+                    label={item.label}
+                    onSelect={() => applyPreset(item.id)}
+                  />
+                ))}
+                <ModeOption
+                  name={`${uid}-preset`}
+                  checked={preset === "custom" || partition}
+                  label="Dividir em vários investimentos"
+                  onSelect={() => applyPreset("custom")}
+                />
+              </fieldset>
+
+              {hasEtf ? (
+                <fieldset className="choices">
+                  <legend>
+                    Cenário dos ETFs no exterior
+                    <HelpTip label="O que são os cenários realista e pessimista" text={HELP.etf} />
+                  </legend>
+                  <ModeOption
+                    name={`${uid}-etf`}
+                    checked={etfScenario === "realista"}
+                    label="Realista (média real de 10 anos)"
+                    onSelect={() => changeScenario("realista")}
+                  />
+                  <ModeOption
+                    name={`${uid}-etf`}
+                    checked={etfScenario === "pessimista"}
+                    label="Pessimista (média real de 5 anos)"
+                    onSelect={() => changeScenario("pessimista")}
+                  />
+                </fieldset>
               ) : null}
-              <Field
-                id={`${uid}-fee`}
-                label="Custos anuais: custódia ou taxa de administração (% ao ano)"
-                value={fee}
-                onChange={setFee}
-              />
+
+              {!partition ? (
+                <>
+                  <div className="field">
+                    <label htmlFor={`${uid}-veh`}>Onde o dinheiro fica investido</label>
+                    <select id={`${uid}-veh`} value={veh} onChange={(event) => changeVeh(event.target.value as AssetId)}>
+                      {VEH_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {showRate ? (
+                    <Field
+                      id={`${uid}-rate`}
+                      label="Alíquota de IR sobre o ganho (%)"
+                      value={rate}
+                      onChange={setRate}
+                      help="O imposto incide só sobre o lucro, não sobre o valor aplicado. No PGBL a alíquota cai sobre o resgate inteiro."
+                    />
+                  ) : null}
+                  <Field
+                    id={`${uid}-fee`}
+                    label="Custos anuais: custódia ou taxa de administração (% ao ano)"
+                    value={fee}
+                    onChange={setFee}
+                  />
+                </>
+              ) : (
+                <AllocationEditor
+                  uid={uid}
+                  allocations={allocations}
+                  totalWeight={totalWeight}
+                  weightOk={weightOk}
+                  etfScenario={etfScenario}
+                  onChange={updateAlloc}
+                  onNormalize={() => setAllocations((rows) => normalizeAllocations(rows))}
+                />
+              )}
+
+              {hasEtf ? (
+                <p className="note">
+                  {ETF_SOURCE} Os números dos ETFs já são reais (acima da inflação). Rentabilidade passada não garante
+                  rentabilidade futura.
+                </p>
+              ) : null}
+              {hasVgbl ? (
+                <p className={plan.vgblIofAnnual > 0 ? "warn" : "note"}>
+                  {plan.vgblIofAnnual > 0
+                    ? `Atenção: o aporte anual em VGBL passa de R$ 600 mil. IOF estimado de 5% sobre o excesso: ${money(plan.vgblIofAnnual)} no primeiro ano.`
+                    : HELP.vgblIof}
+                </p>
+              ) : null}
+
               <Check
                 checked={indexBrackets}
                 onChange={setIndexBrackets}
@@ -371,12 +607,15 @@ export default function App() {
 
         <section className="block" id="resultado" aria-labelledby="resultado-heading">
           <h2 id="resultado-heading">Resultado</h2>
+          {!weightOk && partition ? (
+            <p className="status status-bad">{`A soma das fatias está em ${formatPct(totalWeight)}%. Use “Normalizar para 100%” ou ajuste os percentuais.`}</p>
+          ) : null}
           <p className={plan.enough ? "status status-ok" : "status status-bad"}>{status}</p>
           <ul className="metrics">
             <li className="metric">
               <p className="metric-value">{money(KReal)}</p>
               <p className="metric-label">{`Capital necessário aos ${Math.round(plan.R)} anos`}</p>
-              <p className="metric-detail">em R$ de hoje</p>
+              <p className="metric-detail">em R$ de hoje, para zerar na idade final</p>
             </li>
             <li className="metric">
               <p className="metric-value">{money(plan.K)}</p>
@@ -419,12 +658,47 @@ export default function App() {
               <dt>Renda líquida total (com a outra renda)</dt>
               <dd>{plan.firstRet ? `${money(plan.firstRet.netReal)}/mês` : "—"}</dd>
             </div>
+            <div>
+              <dt>
+                Imposto mínimo para altas rendas (IRPFM)
+                <HelpTip label="O que é o IRPFM" text={HELP.irpfm} />
+              </dt>
+              <dd>{plan.irpfmAnnual > 1 ? `${money(plan.irpfmAnnual)}/ano` : "Não se aplica neste plano"}</dd>
+            </div>
+            <div>
+              <dt>
+                Estimativa de ITCMD se sobrar patrimônio
+                <HelpTip label="O que é o ITCMD" text={HELP.itcmd} />
+              </dt>
+              <dd>
+                {plan.leftoverReal > 1
+                  ? `até ${money(plan.itcmd.ceilingTax)} (teto de 8% sobre ${money(plan.current.leftoverTaxable)}; VGBL/PGBL isentos)`
+                  : "O plano necessário zera o patrimônio; não há herança a estimar"}
+              </dd>
+            </div>
           </dl>
+        </section>
+
+        <section className="block" aria-labelledby="carteira-heading">
+          <h2 id="carteira-heading">De onde vem o dinheiro, por investimento</h2>
+          <p>Fatia, rendimento real, retirada e IR de cada tipo no primeiro ano do plano necessário.</p>
+          <DataTable
+            labelledBy="carteira-heading"
+            columns={["Investimento", "Fatia", "Rendimento real", "Retirada/mês", "IR/mês"]}
+            rows={plan.buckets.map((bucket) => [
+              bucket.label,
+              `${formatPct(bucket.weight)}%`,
+              `${formatPct(bucket.realAnnual * 100)}%`,
+              money(bucket.withdrawReal),
+              money(bucket.taxReal),
+            ])}
+            numericFrom={1}
+          />
         </section>
 
         <section className="block" aria-labelledby="grafico-heading">
           <h2 id="grafico-heading">Saldo ao longo do tempo (R$ de hoje)</h2>
-          <p>Acumulação até a aposentadoria e depois retiradas até zerar na expectativa de vida.</p>
+          <p>Acumulação até a aposentadoria e depois retiradas até zerar na idade final.</p>
           <BalanceChart points={points} ceiling={ceiling} retireIndex={retIdx} format={compact} />
         </section>
 
@@ -454,6 +728,19 @@ export default function App() {
           />
         </section>
 
+        <section className="block" aria-labelledby="glossario-heading">
+          <h2 id="glossario-heading">Glossário — entenda os termos</h2>
+          <p>Toque no termo para ler a explicação em linguagem simples.</p>
+          <div className="glossary">
+            {GLOSSARY.map((entry) => (
+              <details key={entry.id} className="glossary-item">
+                <summary>{entry.term}</summary>
+                <p>{entry.text}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+
         <section className="block" aria-labelledby="como-heading">
           <h2 id="como-heading">Como o cálculo funciona</h2>
           <div className="equations" tabIndex={0} role="region" aria-label="Fórmulas do cálculo">
@@ -466,19 +753,16 @@ export default function App() {
               </span>{" "}
               − 1
             </p>
-            <p className="equation">
-              retirada bruta ={" "}
-              <span className="frac">
-                <span className="num">necessidade líquida</span>
-                <span className="visually-hidden"> dividido por </span>
-                <span className="den">(1 − alíquota × fração de ganho)</span>
-              </span>
-            </p>
+            <p className="equation">retirada bruta = necessidade líquida ÷ (1 − alíquota × fração de ganho)</p>
           </div>
           <p>
             Simulação mês a mês com juros compostos mensais, em valores nominais corrigidos pelo IPCA. A renda desejada,
             a outra renda e o aporte sobem com a inflação todo mês, então mantêm o poder de compra. O capital necessário
-            é encontrado por busca numérica até o saldo terminar exatamente em zero na idade da expectativa de vida.
+            é encontrado por busca numérica até o saldo terminar exatamente em zero na idade final.
+          </p>
+          <p>
+            Se o rendimento já for real (caso dos ETFs), a calculadora primeiro recoloca a inflação para simular em
+            reais nominais e só então compara com o IPCA. Assim o rendimento real não é descontado duas vezes.
           </p>
           <p>
             A fração de ganho de cada retirada vem do custo de aquisição acompanhado na simulação: cada resgate leva a
@@ -488,7 +772,7 @@ export default function App() {
         </section>
 
         <section className="block" aria-labelledby="regras-heading">
-          <h2 id="regras-heading">Regras de IR usadas (2026)</h2>
+          <h2 id="regras-heading">Regras de IR usadas (2026/2027)</h2>
           <DataTable
             labelledBy="regras-heading"
             columns={["Opção", "Regra aplicada", "Fonte"]}
@@ -528,20 +812,95 @@ export default function App() {
   );
 }
 
+function AllocationEditor({
+  uid,
+  allocations,
+  totalWeight,
+  weightOk,
+  etfScenario,
+  onChange,
+  onNormalize,
+}: {
+  uid: string;
+  allocations: Allocation[];
+  totalWeight: number;
+  weightOk: boolean;
+  etfScenario: EtfScenario;
+  onChange: (id: AssetId, patch: Partial<Allocation>) => void;
+  onNormalize: () => void;
+}) {
+  const byId = new Map(allocations.map((row) => [row.id, row]));
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const shown = (key: string, value: number) => draft[key] ?? displayNum(value);
+  return (
+    <div className="alloc">
+      <p className={weightOk ? "note" : "warn"}>
+        {`Soma das fatias: ${formatPct(totalWeight)}%`}
+        {!weightOk ? " Enquanto a soma não for 100%, o cálculo usa as fatias em proporção." : ""}
+        <HelpTip label="Como dividir a carteira" text={HELP.particao} />
+      </p>
+      <button
+        type="button"
+        className="btn"
+        onClick={() => {
+          setDraft({});
+          onNormalize();
+        }}
+      >
+        Normalizar para 100%
+      </button>
+      {ASSETS.map((asset) => {
+        const row = byId.get(asset.id) ?? defaultAllocation(asset.id, 0, etfScenario);
+        return (
+          <fieldset key={asset.id} className="alloc-row">
+            <legend>
+              {asset.shortLabel}
+              <HelpTip label={`O que é ${asset.shortLabel}`} text={asset.help} />
+            </legend>
+            <Field
+              id={`${uid}-${asset.id}-w`}
+              label="Fatia da carteira (%)"
+              value={shown(`${asset.id}-w`, row.weight)}
+              onChange={(value) => {
+                setDraft((prev) => ({ ...prev, [`${asset.id}-w`]: value }));
+                onChange(asset.id, { weight: parseNum(value) });
+              }}
+            />
+            <Field
+              id={`${uid}-${asset.id}-r`}
+              label={row.retKind === "real" ? "Rendimento real (% ao ano)" : "Rendimento nominal (% ao ano)"}
+              value={shown(`${asset.id}-r`, row.retPct)}
+              onChange={(value) => {
+                setDraft((prev) => ({ ...prev, [`${asset.id}-r`]: value }));
+                onChange(asset.id, { retPct: parseNum(value) });
+              }}
+            />
+          </fieldset>
+        );
+      })}
+    </div>
+  );
+}
+
 function Field({
   id,
   label,
   value,
   onChange,
+  help,
 }: {
   id: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
+  help?: string;
 }) {
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id}>
+        {label}
+        {help ? <HelpTip label={`Ajuda: ${label}`} text={help} /> : null}
+      </label>
       <input
         id={id}
         name={id}

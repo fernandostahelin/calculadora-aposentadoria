@@ -1,6 +1,6 @@
 # Calculadora de aposentadoria com IR (Brasil)
 
-Site estático que estima quanto precisa estar guardado para viver de retiradas até uma idade escolhida e zerar o patrimônio no fim. A simulação é mês a mês, em termos reais, e desconta o imposto de renda brasileiro: renda fixa regressiva, LCI/LCA, PGBL/VGBL regressivo ou progressivo, a tabela mensal de 2026 com a redução da Lei 15.270/2025, a parcela isenta de 65 anos e a custódia da B3.
+Site estático que estima quanto precisa estar guardado para viver de retiradas até uma idade escolhida e zerar o patrimônio no fim. A simulação é mês a mês e desconta o imposto de renda brasileiro: renda fixa regressiva, LCI/LCA novos a 5% (Lei 15.588/2026) ou isentos até 2026, fundos com come-cotas, ações, FIIs, ETFs no exterior (VOO, VEA, VWO), PGBL/VGBL, a tabela mensal de 2026 com a redução da Lei 15.270/2025, o IRPFM para altas rendas, a parcela isenta de 65 anos e a custódia da B3. A carteira pode ficar em um só investimento ou ser dividida em fatias.
 
 Os valores aparecem em reais. A renda desejada, a outra renda (por exemplo o INSS) e os aportes são corrigidos pelo IPCA.
 
