@@ -285,6 +285,10 @@ fieldset.choices > legend {
   inline-size: 100%;
 }
 
+input.currency {
+  font-variant-numeric: tabular-nums;
+}
+
 .choices label,
 .check {
   display: inline-flex;

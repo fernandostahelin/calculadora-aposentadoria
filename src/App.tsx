@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BalanceChart } from "./Chart.tsx";
 import { HelpTip } from "./HelpTip.tsx";
 import { PieChart } from "./PieChart.tsx";
@@ -11,7 +11,7 @@ import {
   type EtfScenario,
   type RetMode,
 } from "./calc.ts";
-import { compact, formatPct, money } from "./format.ts";
+import { applyBrlInput, blurBrl, compact, focusBrl, formatBrl, formatPct, money } from "./format.ts";
 import { GLOSSARY, HELP } from "./glossary.ts";
 import {
   ASSET_BY_ID,
@@ -180,13 +180,13 @@ export default function App() {
   const [idade, setIdade] = useState("50");
   const [idadeApos, setIdadeApos] = useState("60");
   const [expectativa, setExpectativa] = useState("85");
-  const [renda, setRenda] = useState("8000");
+  const [renda, setRenda] = useState(formatBrl(8000));
   const [retMode, setRetMode] = useState<RetMode>("anual");
   const [ret, setRet] = useState("10");
   const [ipca, setIpca] = useState("4");
-  const [saldo, setSaldo] = useState("300000");
-  const [aporte, setAporte] = useState("2000");
-  const [inss, setInss] = useState("3000");
+  const [saldo, setSaldo] = useState(formatBrl(300000));
+  const [aporte, setAporte] = useState(formatBrl(2000));
+  const [inss, setInss] = useState(formatBrl(3000));
   const [inssIdade, setInssIdade] = useState("65");
   const [veh, setVeh] = useState<AssetId>("rendafixa");
   const [rate, setRate] = useState("15");
@@ -401,14 +401,14 @@ export default function App() {
               <legend>
                 <h3>Renda na aposentadoria</h3>
               </legend>
-              <Field
+              <CurrencyField
                 id={`${uid}-renda`}
                 label="Renda mensal desejada, já descontado o IR (R$ de hoje)"
                 value={renda}
                 onChange={setRenda}
                 help={HELP.renda}
               />
-              <Field
+              <CurrencyField
                 id={`${uid}-inss`}
                 label="Outra renda bruta mensal, ex.: INSS (R$ de hoje)"
                 value={inss}
@@ -426,8 +426,13 @@ export default function App() {
               <legend>
                 <h3>Patrimônio e aportes</h3>
               </legend>
-              <Field id={`${uid}-saldo`} label="Saldo já investido hoje (R$)" value={saldo} onChange={setSaldo} />
-              <Field
+              <CurrencyField
+                id={`${uid}-saldo`}
+                label="Saldo já investido hoje (R$)"
+                value={saldo}
+                onChange={setSaldo}
+              />
+              <CurrencyField
                 id={`${uid}-aporte`}
                 label="Aporte mensal atual até a aposentadoria (R$ de hoje)"
                 value={aporte}
@@ -950,8 +955,72 @@ function Field({
       <input
         id={id}
         name={id}
+        type="text"
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        inputMode="decimal"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        enterKeyHint="next"
+      />
+    </div>
+  );
+}
+
+function CurrencyField({
+  id,
+  label,
+  value,
+  onChange,
+  help,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  help?: string;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const caretRef = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    const caret = caretRef.current;
+    if (!input || caret === null) return;
+    input.setSelectionRange(caret, caret);
+    caretRef.current = null;
+  });
+
+  return (
+    <div className="field">
+      <label htmlFor={id}>
+        {label}
+        {help ? <HelpTip label={`Ajuda: ${label}`} text={help} /> : null}
+      </label>
+      <input
+        ref={inputRef}
+        id={id}
+        name={id}
+        className="currency"
+        type="text"
+        value={value}
+        onChange={(event) => {
+          const next = event.target.value;
+          const caret = event.target.selectionStart ?? next.length;
+          const edited = applyBrlInput(value, next, caret);
+          caretRef.current = edited.caret;
+          onChange(edited.value);
+        }}
+        onFocus={() => {
+          const next = focusBrl(value);
+          if (next !== value) onChange(next);
+        }}
+        onBlur={() => {
+          caretRef.current = null;
+          onChange(blurBrl(value));
+        }}
         inputMode="decimal"
         autoComplete="off"
         autoCorrect="off"
