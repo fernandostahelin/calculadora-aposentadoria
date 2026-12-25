@@ -1,6 +1,8 @@
 import { useId, useMemo, useState } from "react";
 import { BalanceChart } from "./Chart.tsx";
 import { HelpTip } from "./HelpTip.tsx";
+import { PieChart } from "./PieChart.tsx";
+import { PIE_COLORS, snapToIntegers } from "./pie.ts";
 import {
   computePlan,
   parseNum,
@@ -503,7 +505,7 @@ export default function App() {
                 ))}
                 <ModeOption
                   name={`${uid}-preset`}
-                  checked={preset === "custom" || partition}
+                  checked={preset === "custom"}
                   label="Dividir em vários investimentos"
                   onSelect={() => applyPreset("custom")}
                 />
@@ -566,7 +568,21 @@ export default function App() {
                   weightOk={weightOk}
                   etfScenario={etfScenario}
                   onChange={updateAlloc}
-                  onNormalize={() => setAllocations((rows) => normalizeAllocations(rows))}
+                  onReplace={setAllocations}
+                  onNormalize={() =>
+                    setAllocations((rows) => {
+                      const normalized = normalizeAllocations(rows);
+                      const live = normalized.filter((row) => row.weight > 0);
+                      const snapped = snapToIntegers(live.map((row) => row.weight));
+                      let index = 0;
+                      return normalized.map((row) => {
+                        if (row.weight <= 0) return { ...row, weight: 0 };
+                        const weight = snapped[index] ?? 0;
+                        index += 1;
+                        return { ...row, weight };
+                      });
+                    })
+                  }
                 />
               )}
 
@@ -819,6 +835,7 @@ function AllocationEditor({
   weightOk,
   etfScenario,
   onChange,
+  onReplace,
   onNormalize,
 }: {
   uid: string;
@@ -827,13 +844,42 @@ function AllocationEditor({
   weightOk: boolean;
   etfScenario: EtfScenario;
   onChange: (id: AssetId, patch: Partial<Allocation>) => void;
+  onReplace: (rows: Allocation[]) => void;
   onNormalize: () => void;
 }) {
   const byId = new Map(allocations.map((row) => [row.id, row]));
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const shown = (key: string, value: number) => draft[key] ?? displayNum(value);
+  const pieItems = ASSETS.map((asset, index) => ({
+    id: asset.id,
+    label: asset.shortLabel,
+    weight: byId.get(asset.id)?.weight ?? 0,
+    color: PIE_COLORS[index % PIE_COLORS.length],
+  }));
+  const focusBucket = (id: string) => {
+    setSelectedId(id);
+    const field = document.getElementById(`${uid}-${id}-w`);
+    field?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    field?.focus();
+  };
   return (
     <div className="alloc">
+      <PieChart
+        items={pieItems}
+        selectedId={selectedId}
+        onSelect={focusBucket}
+        onChange={(weights) => {
+          setDraft({});
+          onReplace(
+            ASSETS.map((asset) => {
+              const current = byId.get(asset.id) ?? defaultAllocation(asset.id, 0, etfScenario);
+              const hit = weights.find((row) => row.id === asset.id);
+              return hit ? { ...current, weight: hit.weight } : { ...current, weight: current.weight > 0 ? 0 : current.weight };
+            }),
+          );
+        }}
+      />
       <p className={weightOk ? "note" : "warn"}>
         {`Soma das fatias: ${formatPct(totalWeight)}%`}
         {!weightOk ? " Enquanto a soma não for 100%, o cálculo usa as fatias em proporção." : ""}
@@ -852,7 +898,7 @@ function AllocationEditor({
       {ASSETS.map((asset) => {
         const row = byId.get(asset.id) ?? defaultAllocation(asset.id, 0, etfScenario);
         return (
-          <fieldset key={asset.id} className="alloc-row">
+          <fieldset key={asset.id} className={selectedId === asset.id ? "alloc-row alloc-row-on" : "alloc-row"}>
             <legend>
               {asset.shortLabel}
               <HelpTip label={`O que é ${asset.shortLabel}`} text={asset.help} />

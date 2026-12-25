@@ -822,6 +822,131 @@ tbody th {
   padding: 0;
 }
 
+.alloc-row-on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.pie-card {
+  margin: 0;
+  display: grid;
+  gap: 0.65rem;
+  justify-items: center;
+}
+
+.pie-svg {
+  inline-size: min(100%, 20rem);
+  block-size: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pie-svg-drag {
+  cursor: grabbing;
+}
+
+.pie-slice {
+  cursor: pointer;
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+
+.pie-slice-on {
+  stroke: var(--text);
+  stroke-width: 2.5;
+}
+
+.pie-label {
+  fill: #fffdf8;
+  font-size: 11px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.pie-hole {
+  fill: var(--surface);
+}
+
+.pie-center-value {
+  fill: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.pie-center-label,
+.pie-empty {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.pie-handle-hit {
+  fill: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+
+.pie-handle {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-width: 2;
+  cursor: grab;
+  touch-action: none;
+}
+
+.pie-handle:focus-visible {
+  outline: 3px solid var(--focus);
+}
+
+.pie-hint {
+  margin: 0;
+  color: var(--muted);
+  text-align: center;
+  max-inline-size: 28rem;
+}
+
+.pie-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+  inline-size: 100%;
+}
+
+.pie-legend-btn {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.55rem;
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--card-border);
+  border-radius: 0.7rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.pie-legend-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.pie-swatch {
+  inline-size: 0.9rem;
+  block-size: 0.9rem;
+  border-radius: 999px;
+}
+
+.pie-legend-pct {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .btn {
   justify-self: start;
   min-block-size: 3rem;
