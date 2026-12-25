@@ -769,3 +769,231 @@ tbody th {
     min-block-size: 3rem;
   }
 }
+
+.help {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-inline-start: 0.35rem;
+  vertical-align: middle;
+}
+
+.help-btn {
+  inline-size: 1.7rem;
+  block-size: 1.7rem;
+  border: 1px solid var(--input-border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.help-panel {
+  display: block;
+  flex-basis: 100%;
+  margin-block-start: 0.25rem;
+  padding: 0.65rem 0.75rem;
+  background: var(--surface-2);
+  border: 1px solid var(--card-border);
+  border-radius: 0.65rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.alloc {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.alloc-row {
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--card-border);
+  border-radius: 0.75rem;
+  background: var(--surface-2);
+}
+
+.alloc-row legend {
+  font-weight: 700;
+  padding: 0;
+}
+
+.alloc-row-on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.pie-card {
+  margin: 0;
+  display: grid;
+  gap: 0.65rem;
+  justify-items: center;
+}
+
+.pie-svg {
+  inline-size: min(100%, 20rem);
+  block-size: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pie-svg-drag {
+  cursor: grabbing;
+}
+
+.pie-slice {
+  cursor: pointer;
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+
+.pie-slice-on {
+  stroke: var(--text);
+  stroke-width: 2.5;
+}
+
+.pie-label {
+  fill: #fffdf8;
+  font-size: 11px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.pie-hole {
+  fill: var(--surface);
+}
+
+.pie-center-value {
+  fill: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.pie-center-label,
+.pie-empty {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.pie-handle-hit {
+  fill: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+
+.pie-handle {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-width: 2;
+  cursor: grab;
+  touch-action: none;
+}
+
+.pie-handle:focus-visible {
+  outline: 3px solid var(--focus);
+}
+
+.pie-hint {
+  margin: 0;
+  color: var(--muted);
+  text-align: center;
+  max-inline-size: 28rem;
+}
+
+.pie-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+  inline-size: 100%;
+}
+
+.pie-legend-btn {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.55rem;
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--card-border);
+  border-radius: 0.7rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.pie-legend-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.pie-swatch {
+  inline-size: 0.9rem;
+  block-size: 0.9rem;
+  border-radius: 999px;
+}
+
+.pie-legend-pct {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn {
+  justify-self: start;
+  min-block-size: 3rem;
+  padding: 0.55rem 0.95rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.7rem;
+  background: var(--accent-soft);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.warn {
+  margin: 0 0 0.9rem;
+  padding: 0.75rem 0.85rem;
+  background: var(--danger-soft);
+  border: 1px solid var(--input-border);
+  border-radius: 0.7rem;
+  font-weight: 600;
+}
+
+.glossary {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.glossary-item {
+  padding: 0.75rem 0.9rem;
+  background: var(--surface);
+  border: 1px solid var(--card-border);
+  border-radius: 0.8rem;
+}
+
+.glossary-item summary {
+  cursor: pointer;
+  font-weight: 700;
+  min-block-size: 2.4rem;
+}
+
+.glossary-item p {
+  margin: 0.55rem 0 0;
+  color: var(--muted);
+}
+
+.field > label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
